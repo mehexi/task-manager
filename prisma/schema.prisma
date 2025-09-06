@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       String  @id @default(auto()) @map("_id") @db.ObjectId
+  uid      Int     @unique
+  name     String
+  email    String  @unique
+  password String
+  role     Role    @default(USER)
+  teamId   String? @db.ObjectId
+  points   Int     @default(0)
+
+  // Relations
+  tasks               Task[]                @relation("UserTasks") // <-- MongoDB, no fields/references here
+  team                Team?                 @relation("TeamUsers", fields: [teamId], references: [id])
+  TeamCoLeader        TeamCoLeader[]
+  UserFavoriteProject UserFavoriteProject[]
+  Project             Project[]
+}
+
+model Team {
+  id       String  @id @default(auto()) @map("_id") @db.ObjectId
+  name     String
+  leaderId String? @db.ObjectId
+
+  // Relations
+  users        User[]         @relation("TeamUsers")
+  tasks        Task[]         @relation("TeamTasks")
+  TeamCoLeader TeamCoLeader[]
+  projects     Project[]      @relation("TeamProjects") // <-- new
+}
+
+// Many-to-many for coLeaders using an explicit linking model
+model TeamCoLeader {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  teamId String @db.ObjectId
+  userId String @db.ObjectId
+
+  team Team @relation(fields: [teamId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([teamId, userId])
+}
+
+model UserFavoriteProject {
+  id        String @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String @db.ObjectId
+  projectId String @db.ObjectId
+
+  // Relations
+  user    User    @relation(fields: [userId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+
+  @@unique([userId, projectId]) // This is sufficient for uniqueness and indexing
+}
+
+model Project {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  name             String
+  profileName      String
+  amount           Float
+  clientName       String
+  orderId          String
+  deliveryAmount   Float
+  deliveryLastTime DateTime
+  description      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  tasks               Task[]                @relation("ProjectTasks")
+  team                Team?                 @relation("TeamProjects", fields: [teamId], references: [id])
+  teamId              String?               @db.ObjectId
+  createdBy           User                  @relation(fields: [createdById], references: [id])
+  createdById         String                @db.ObjectId
+  UserFavoriteProject UserFavoriteProject[]
+}
+
+model Task {
+  id          String     @id @default(auto()) @map("_id") @db.ObjectId
+  title       String
+  description String?
+  status      TaskStatus @default(PENDING)
+  assignedTo  String?    @db.ObjectId
+  teamId      String?    @db.ObjectId
+  projectId   String?    @db.ObjectId // Link task to a project
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // Relations
+  user    User?    @relation("UserTasks", fields: [assignedTo], references: [id])
+  team    Team?    @relation("TeamTasks", fields: [teamId], references: [id])
+  project Project? @relation("ProjectTasks", fields: [projectId], references: [id])
+}
+
+model ClickGame {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  isActive  Boolean  @default(false)
+  winnerId  String?  @db.ObjectId
+  createdAt DateTime @default(now())
+}
+
+enum Role {
+  LEADER
+  COLEADER
+  USER
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
